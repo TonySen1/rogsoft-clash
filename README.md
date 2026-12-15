@@ -1,4 +1,4 @@
-# RogClash — 华硕 RT-AX86U (`386_46061_koolshare`) Clash / Mihomo 软件中心插件
+# RogClash — 华硕 RT-AX86U (`官改固件`) Clash / Mihomo 软件中心插件
 
 专为 **ASUS RT-AX86U** 配合 **Koolshare 官改/梅林 386 固件**（`koolshare/rogsoft` 1.5 代软件中心）设计的 Clash (Mihomo) 透明代理插件，兼顾稳定性、丰富功能与开箱即用的易用性。
 
