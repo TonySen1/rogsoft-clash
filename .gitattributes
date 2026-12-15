@@ -1,0 +1,6 @@
+* text=auto
+*.sh text eol=lf
+*.asp text eol=lf
+.valid text eol=lf
+version text eol=lf
+*.png binary

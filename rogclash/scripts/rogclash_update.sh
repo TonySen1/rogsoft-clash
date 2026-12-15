@@ -1,0 +1,125 @@
+#!/bin/sh
+source /koolshare/scripts/base.sh
+alias echo_date='echo 【$(TZ=UTC-8 date -R +%Y年%m月%d日\ %X)】:'
+
+eval $(dbus export rogclash_)
+
+get_data_dir() {
+	local d="${rogclash_data_dir}"
+	[ -z "${d}" ] && d="/koolshare/rogclash"
+	echo "${d}"
+}
+
+DATA_DIR=$(get_data_dir)
+GH_PROXY="${rogclash_gh_proxy}"
+mkdir -p "${DATA_DIR}/bin" "${DATA_DIR}/data" /tmp/rogclash
+
+# Resolve latest release tag via HTTP redirect (avoids GitHub API rate limits)
+get_latest_tag() {
+	local repo="$1"
+	local url="https://github.com/${repo}/releases/latest"
+	local loc=$(curl -fsSI --connect-timeout 10 --max-time 20 "${GH_PROXY}${url}" 2>/dev/null | grep -i "^location:" | tail -n 1 | tr -d '\r' | awk '{print $2}')
+	if [ -z "${loc}" ]; then
+		loc=$(curl -fsSI --connect-timeout 10 --max-time 20 "${url}" 2>/dev/null | grep -i "^location:" | tail -n 1 | tr -d '\r' | awk '{print $2}')
+	fi
+	echo "${loc##*/}"
+}
+
+update_core() {
+	echo_date "正在检测 Mihomo 最新版本..."
+	local tag=$(get_latest_tag "MetaCubeX/mihomo")
+	if [ -z "${tag}" ]; then
+		echo_date "错误：无法获取 Mihomo 最新版本号，请检查网络或 GitHub 加速镜像设置！"
+		return 1
+	fi
+	echo_date "检测到 Mihomo 最新版本：${tag}"
+
+	local dl_url="${GH_PROXY}https://github.com/MetaCubeX/mihomo/releases/download/${tag}/mihomo-linux-arm64-${tag}.gz"
+	echo_date "正在下载: ${dl_url}"
+	curl -fSL --connect-timeout 15 --max-time 180 "${dl_url}" -o /tmp/rogclash/mihomo.gz.new
+	if [ "$?" != "0" -o ! -s /tmp/rogclash/mihomo.gz.new ]; then
+		rm -f /tmp/rogclash/mihomo.gz.new
+		echo_date "错误：Mihomo 内核下载失败！"
+		return 1
+	fi
+
+	echo_date "正在解压并校验内核二进制..."
+	gzip -dc /tmp/rogclash/mihomo.gz.new > /tmp/rogclash/mihomo.new
+	chmod 755 /tmp/rogclash/mihomo.new
+
+	local ver_out=$(/tmp/rogclash/mihomo.new -v 2>/dev/null | head -n 1)
+	if [ -z "${ver_out}" ]; then
+		rm -f /tmp/rogclash/mihomo.new /tmp/rogclash/mihomo.gz.new
+		echo_date "错误：下载的内核无法在当前架构运行或已损坏！"
+		return 1
+	fi
+	echo_date "校验成功：${ver_out}"
+
+	local was_running=0
+	if [ -n "$(pidof mihomo)" ]; then
+		was_running=1
+		sh /koolshare/scripts/rogclash_core.sh stop
+	fi
+
+	rm -f "${DATA_DIR}/bin/mihomo" /koolshare/bin/mihomo >/dev/null 2>&1
+	mv -f /tmp/rogclash/mihomo.gz.new "${DATA_DIR}/bin/mihomo.gz"
+	mv -f /tmp/rogclash/mihomo.new /tmp/rogclash/mihomo
+	chmod 755 /tmp/rogclash/mihomo
+	echo_date "Mihomo 内核更新完成 (已压缩存储于 ${DATA_DIR}/bin/mihomo.gz)！"
+
+	if [ "${was_running}" = "1" -o "${rogclash_enable}" = "1" ]; then
+		sh /koolshare/scripts/rogclash_core.sh start
+	fi
+}
+
+update_ui() {
+	echo_date "正在检测 MetaCubeXD 面板最新版本..."
+	local tag=$(get_latest_tag "MetaCubeX/metacubexd")
+	if [ -z "${tag}" ]; then
+		echo_date "错误：无法获取 MetaCubeXD 最新版本号！"
+		return 1
+	fi
+	echo_date "检测到 MetaCubeXD 最新版本：${tag}"
+
+	local dl_url="${GH_PROXY}https://github.com/MetaCubeX/metacubexd/releases/download/${tag}/compressed-dist.tgz"
+	echo_date "正在下载: ${dl_url}"
+	curl -fSL --connect-timeout 15 --max-time 120 "${dl_url}" -o /tmp/rogclash/rogclash_ui.tgz.new
+	if [ "$?" != "0" -o ! -s /tmp/rogclash/rogclash_ui.tgz.new ]; then
+		rm -f /tmp/rogclash/rogclash_ui.tgz.new
+		echo_date "错误：MetaCubeXD 面板下载失败！"
+		return 1
+	fi
+
+	mkdir -p "${DATA_DIR}/ui" /tmp/rogclash/ui_tmp
+	if ! tar -xzf /tmp/rogclash/rogclash_ui.tgz.new -C /tmp/rogclash/ui_tmp >/dev/null 2>&1 || [ ! -f /tmp/rogclash/ui_tmp/index.html ]; then
+		rm -rf /tmp/rogclash/ui_tmp /tmp/rogclash/rogclash_ui.tgz.new
+		echo_date "错误：面板压缩包校验失败！"
+		return 1
+	fi
+
+	mv -f /tmp/rogclash/rogclash_ui.tgz.new "${DATA_DIR}/ui/rogclash_ui.tgz"
+	rm -rf /tmp/rc_ui /koolshare/res/rogclash_ui
+	mv -f /tmp/rogclash/ui_tmp /tmp/rc_ui
+	ln -sf /tmp/rc_ui /koolshare/res/rogclash_ui
+	echo_date "MetaCubeXD 管理面板更新完成 (已压缩存储于 ${DATA_DIR}/ui/rogclash_ui.tgz)！"
+}
+
+update_geodata() {
+	echo_date "正在更新 GeoIP 数据库 (country-lite.mmdb)..."
+	local dl_url="${GH_PROXY}https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/country-lite.mmdb"
+	curl -fSL --connect-timeout 15 --max-time 120 "${dl_url}" -o /tmp/rogclash/country.mmdb.new
+	if [ "$?" != "0" -o ! -s /tmp/rogclash/country.mmdb.new ]; then
+		rm -f /tmp/rogclash/country.mmdb.new
+		echo_date "错误：country-lite.mmdb 下载失败！"
+		return 1
+	fi
+	mv -f /tmp/rogclash/country.mmdb.new "${DATA_DIR}/data/country.mmdb"
+	echo_date "GeoIP 数据库更新完成！"
+}
+
+case "$1" in
+	core) update_core ;;
+	ui) update_ui ;;
+	geodata) update_geodata ;;
+	*) echo "Usage: $0 {core|ui|geodata}" ;;
+esac
