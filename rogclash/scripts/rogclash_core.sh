@@ -244,12 +244,26 @@ EOF
 	return 0
 }
 
+prepare_runtime_data() {
+	local d=$(get_data_dir)
+	mkdir -p /tmp/rc_data
+	if [ -s "${d}/data/country.mmdb" ] && [ ! -e /tmp/rc_data/country.mmdb ]; then
+		ln -sf "${d}/data/country.mmdb" /tmp/rc_data/country.mmdb
+	fi
+	# Keep JFFS flash clean of large runtime-downloaded GeoData and cache.db
+	case "${d}" in
+		/koolshare*|/jffs*)
+			rm -f "${d}/data/GeoSite.dat" "${d}/data/GeoIP.dat" "${d}/data/cache.db" >/dev/null 2>&1
+			;;
+	esac
+}
+
 validate_config() {
 	local bin=$(get_mihomo_bin)
-	local d=$(get_data_dir)
+	prepare_runtime_data
 	echo_date "校验 Mihomo 配置文件语法..."
 	local test_out
-	test_out=$(SAFE_PATHS="/koolshare/res/rogclash_ui:/tmp/rc_ui" "${bin}" -t -d "${d}/data" -f /tmp/rogclash/config.yaml 2>&1)
+	test_out=$(SAFE_PATHS="/koolshare/res/rogclash_ui:/tmp/rc_ui:/tmp/rc_data" "${bin}" -t -d /tmp/rc_data -f /tmp/rogclash/config.yaml 2>&1)
 	if [ "$?" != "0" ]; then
 		echo_date "配置校验失败！错误详情："
 		echo "${test_out}" | tail -n 15
@@ -298,7 +312,7 @@ start_core() {
 
 	echo_date "启动 Mihomo 内核 (${bin})..."
 	true > /tmp/rogclash/mihomo.log
-	SAFE_PATHS="/koolshare/res/rogclash_ui:/tmp/rc_ui" nohup "${bin}" -d "${d}/data" -f /tmp/rogclash/config.yaml >/tmp/rogclash/mihomo.log 2>&1 &
+	SAFE_PATHS="/koolshare/res/rogclash_ui:/tmp/rc_ui:/tmp/rc_data" nohup "${bin}" -d /tmp/rc_data -f /tmp/rogclash/config.yaml >/tmp/rogclash/mihomo.log 2>&1 &
 	local pid=$!
 	echo "${pid}" > /tmp/rogclash/mihomo.pid
 

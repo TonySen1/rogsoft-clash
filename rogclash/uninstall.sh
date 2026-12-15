@@ -16,7 +16,7 @@ rm -rf /koolshare/init.d/*rogclash*.sh >/dev/null 2>&1
 rm -rf /koolshare/bin/mihomo >/dev/null 2>&1
 rm -rf "${DATA_DIR}" >/dev/null 2>&1
 rm -rf /koolshare/rogclash >/dev/null 2>&1
-rm -rf /tmp/rogclash /tmp/rc_ui >/dev/null 2>&1
+rm -rf /tmp/rogclash /tmp/rc_ui /tmp/rc_data >/dev/null 2>&1
 rm -rf /tmp/upload/rogclash* >/dev/null 2>&1
 
 # Remove dbus keys

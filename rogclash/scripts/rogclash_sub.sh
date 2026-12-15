@@ -183,9 +183,13 @@ save_local() {
 save_custom_rules() {
 	local b64="${rogclash_custom_rules_b64}"
 	if [ -n "${b64}" ]; then
-		echo "${b64}" | base64 -d > "${DATA_DIR}/config/custom_rules.txt" 2>/dev/null
-		dbus remove rogclash_custom_rules_b64
-		echo_date "自定义分流规则已保存！"
+		if echo "${b64}" | base64 -d > "${DATA_DIR}/config/custom_rules.txt"; then
+			dbus remove rogclash_custom_rules_b64
+			echo_date "自定义分流规则已保存！"
+		else
+			echo_date "错误：写入自定义分流规则失败，请检查存储空间！"
+			return 1
+		fi
 	fi
 }
 
