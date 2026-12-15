@@ -49,3 +49,9 @@
 - **JFFS 空间不足**：可在【基本设置】中将「数据与内核存储路径」改为外接 U 盘路径（如 `/mnt/sda1/rogclash`），再安装 `rogclash_lite.tar.gz` 并在线下载内核。
 - **GitHub 下载慢**：可在【内核与更新】中保留或修改 GitHub 加速镜像前缀（默认 `https://gh-proxy.com/`）。
 - **彻底卸载**：在软件中心点击卸载，或 SSH 执行 `/koolshare/scripts/uninstall_rogclash.sh`，会自动清理所有防火墙规则、dnsmasq 配置与插件文件。
+
+---
+
+## 开源协议
+
+本项目采用 **[GPL-3.0-only](LICENSE)**（GNU General Public License v3.0 only）开源协议发布。
