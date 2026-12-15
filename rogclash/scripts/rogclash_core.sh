@@ -215,25 +215,29 @@ EOF
 	}
 	' "${src_yaml}" > "${body_yaml}"
 
-	# Inject custom rules if present
+	# Inject custom rules if present (matching the subscription's rules indentation)
 	local custom_rules="${d}/config/custom_rules.txt"
 	if [ -s "${custom_rules}" ]; then
 		echo_date "注入自定义分流规则..."
 		awk -v rf="${custom_rules}" '
+		BEGIN { pending = 0 }
 		{
-			print $0
-			if ($0 ~ /^rules:[ \t]*$/) {
+			if (pending == 1 && $0 ~ /^[ \t]*-/) {
+				indent = $0
+				sub(/[^ \t].*/, "", indent)
 				while ((getline line < rf) > 0) {
 					sub(/\r$/, "", line)
 					if (line !~ /^[ \t]*$/ && line !~ /^[ \t]*#/) {
-						if (line ~ /^[ \t]*-/) {
-							print "  " line
-						} else {
-							print "  - " line
-						}
+						sub(/^[ \t]*-[ \t]*/, "", line)
+						print indent "- " line
 					}
 				}
 				close(rf)
+				pending = 0
+			}
+			print $0
+			if ($0 ~ /^rules:[ \t]*$/) {
+				pending = 1
 			}
 		}
 		' "${body_yaml}" >> "${out_yaml}"
