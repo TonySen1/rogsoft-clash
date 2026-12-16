@@ -115,6 +115,11 @@ mode: ${rule_mode}
 log-level: info
 ipv6: ${ipv6_val}
 routing-mark: 255
+tcp-concurrent: true
+unified-delay: true
+find-process-mode: off
+keep-alive-idle: 600
+keep-alive-interval: 15
 external-controller: 0.0.0.0:${ctrl_port}
 external-ui: /koolshare/res/rogclash_ui
 secret: '${ctrl_secret}'
@@ -127,6 +132,7 @@ dns:
   enable: true
   listen: 0.0.0.0:${dns_port}
   ipv6: ${ipv6_val}
+  cache-algorithm: arc
   enhanced-mode: ${dns_mode}
   fake-ip-range: 198.18.0.1/16
   fake-ip-filter:
@@ -157,17 +163,25 @@ dns:
     - 223.5.5.5
     - 119.29.29.29
   nameserver:
-    - https://dns.alidns.com/dns-query
-    - https://doh.pub/dns-query
     - 223.5.5.5
-  fallback:
+    - 119.29.29.29
     - https://dns.alidns.com/dns-query
-    - https://doh.pub/dns-query
-  fallback-filter:
-    geoip: true
-    geoip-code: CN
-    ipcidr:
-      - 240.0.0.0/4
+
+sniffer:
+  enable: true
+  force-dns-mapping: true
+  parse-pure-ip: true
+  sniff:
+    HTTP:
+      ports: [80, 8080-8880]
+      override-destination: true
+    TLS:
+      ports: [443, 8443]
+    QUIC:
+      ports: [443, 8443]
+  skip-domain:
+    - 'Mijia Cloud'
+    - '+.push.apple.com'
 EOF
 
 	if [ "${proxy_mode}" = "tun" ]; then
@@ -197,7 +211,9 @@ EOF
 			    key == "mixed-port" || key == "allow-lan" || key == "bind-address" || key == "mode" || \
 			    key == "log-level" || key == "ipv6" || key == "external-controller" || key == "external-ui" || \
 			    key == "secret" || key == "routing-mark" || key == "interface-name" || \
-			    key == "dns" || key == "tun" || key == "profile") {
+			    key == "tcp-concurrent" || key == "unified-delay" || key == "find-process-mode" || \
+			    key == "keep-alive-idle" || key == "keep-alive-interval" || \
+			    key == "dns" || key == "tun" || key == "profile" || key == "sniffer") {
 				skip = 1
 				next
 			} else {
