@@ -18,11 +18,17 @@ mkdir -p "${DATA_DIR}/bin" "${DATA_DIR}/data" /tmp/rogclash
 get_latest_tag() {
 	local repo="$1"
 	local url="https://github.com/${repo}/releases/latest"
-	local loc=$(curl -fsSI --connect-timeout 10 --max-time 20 "${GH_PROXY}${url}" 2>/dev/null | grep -i "^location:" | tail -n 1 | tr -d '\r' | awk '{print $2}')
-	if [ -z "${loc}" ]; then
-		loc=$(curl -fsSI --connect-timeout 10 --max-time 20 "${url}" 2>/dev/null | grep -i "^location:" | tail -n 1 | tr -d '\r' | awk '{print $2}')
+	local loc=$(curl -fsSI --connect-timeout 10 --max-time 20 "${url}" 2>/dev/null | grep -i "^location:" | tail -n 1 | tr -d '\r' | awk '{print $2}')
+	local tag="${loc##*/}"
+	if [ -z "${tag}" -o "${tag}" = "latest" ]; then
+		local eff=$(curl -fsSLI -o /dev/null -w '%{url_effective}' --connect-timeout 10 --max-time 20 "${GH_PROXY}${url}" 2>/dev/null)
+		tag="${eff##*/}"
 	fi
-	echo "${loc##*/}"
+	if [ -z "${tag}" -o "${tag}" = "latest" ]; then
+		tag=$(curl -fsSL --connect-timeout 10 --max-time 20 "https://api.github.com/repos/${repo}/releases/latest" 2>/dev/null | grep -o '"tag_name":[[:space:]]*"[^"]*"' | head -n 1 | cut -d'"' -f4)
+	fi
+	[ "${tag}" = "latest" ] && tag=""
+	echo "${tag}"
 }
 
 update_core() {
