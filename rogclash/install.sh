@@ -103,11 +103,11 @@ exit_install() {
 		1)
 			echo_date "本插件适用于【koolshare 梅林改/官改 hnd/axhnd/axhnd.675x】固件平台！"
 			echo_date "你的固件平台不能安装！退出安装！"
-			rm -rf "/tmp/${module}"* >/dev/null 2>&1
+			rm -rf /tmp/rogclash_upd* >/dev/null 2>&1
 			exit 1
 			;;
 		0|*)
-			rm -rf "/tmp/${module}"* >/dev/null 2>&1
+			rm -rf /tmp/rogclash_upd* >/dev/null 2>&1
 			exit 0
 			;;
 	esac
@@ -241,6 +241,16 @@ install_now() {
 	dbus set "softcenter_module_${module}_name=${module}"
 	dbus set "softcenter_module_${module}_title=${TITLE}"
 	dbus set "softcenter_module_${module}_description=${DESCR}"
+
+	# Clean extracted installer dir before starting service (preserve /tmp/rogclash runtime dir)
+	case "${DIR}" in
+		/tmp/rogclash_upd/*|/tmp/rogclash_upd)
+			rm -rf "${DIR}" >/dev/null 2>&1
+			;;
+		/tmp/rogclash)
+			rm -rf "${DIR}/install.sh" "${DIR}/uninstall.sh" "${DIR}/scripts" "${DIR}/webs" "${DIR}/res" "${DIR}/bin" "${DIR}/data" "${DIR}/.valid" "${DIR}/version" >/dev/null 2>&1
+			;;
+	esac
 
 	# Re-enable if it was running before upgrade
 	if [ "${ENABLE}" = "1" -a -f "/koolshare/scripts/${module}_config.sh" ]; then

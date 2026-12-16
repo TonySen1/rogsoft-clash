@@ -258,6 +258,7 @@ function conf2obj() {
 	}
 	if (dbus["rogclash_version"]) {
 		E("rc_version").innerHTML = "v" + dbus["rogclash_version"];
+		if (E("upd_plugin_st")) E("upd_plugin_st").innerHTML = "v" + dbus["rogclash_version"];
 	}
 }
 
@@ -718,7 +719,15 @@ function get_log() {
 									<div id="tab_upd" class="rc-panel">
 										<table width="100%" border="1" align="center" cellpadding="4" cellspacing="0" bordercolor="#6b8fa3" class="FormTable">
 											<tr>
-												<th width="30%">GitHub 下载加速镜像</th>
+												<th width="30%">RogClash 插件本体</th>
+												<td>
+													当前：<strong id="upd_plugin_st">-</strong>
+													&nbsp;<input type="button" class="rc-btn" value="检查并在线更新插件" onclick="post_action(15,null,true);">
+													<div class="rc-hint">仅下载约 23KB 轻量更新包，自动保留订阅、自定义规则和全部设置</div>
+												</td>
+											</tr>
+											<tr>
+												<th>GitHub 下载加速镜像</th>
 												<td>
 													<input type="text" id="rogclash_gh_proxy" class="input_ss_table" style="width:280px;" value="https://gh-proxy.com/">
 													<div class="rc-hint">留空则直连 GitHub；若路由器直连较慢可填写镜像前缀（以 / 结尾）</div>

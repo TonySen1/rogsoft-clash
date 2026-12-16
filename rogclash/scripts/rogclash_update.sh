@@ -117,9 +117,59 @@ update_geodata() {
 	echo_date "GeoIP 数据库更新完成！"
 }
 
+update_plugin() {
+	echo_date "正在检测 RogClash 插件最新版本..."
+	local tag=$(get_latest_tag "TonySen1/rogsoft-clash")
+	if [ -z "${tag}" ]; then
+		echo_date "错误：无法获取 RogClash 最新版本号，请检查网络或 GitHub 加速镜像设置！"
+		return 1
+	fi
+	local remote_ver="${tag#v}"
+	local local_ver=$(dbus get rogclash_version)
+	[ -z "${local_ver}" ] && local_ver="0.0.0"
+	echo_date "当前版本: v${local_ver} | 最新版本: v${remote_ver}"
+	if [ "${remote_ver}" = "${local_ver}" ]; then
+		echo_date "当前已是最新版本 (v${local_ver})，无需更新！"
+		return 0
+	fi
+
+	local raw_url="https://github.com/TonySen1/rogsoft-clash/releases/download/${tag}/rogclash_lite.tar.gz"
+	echo_date "正在下载更新包 (${tag}/rogclash_lite.tar.gz)..."
+	rm -rf /tmp/rogclash_upd /tmp/rogclash_upd.tar.gz
+	curl -fSL --connect-timeout 15 --max-time 60 "${GH_PROXY}${raw_url}" -o /tmp/rogclash_upd.tar.gz 2>/dev/null
+	if [ "$?" != "0" -o ! -s /tmp/rogclash_upd.tar.gz ] && [ -n "${GH_PROXY}" ]; then
+		echo_date "加速镜像下载失败，尝试直连 GitHub..."
+		curl -fSL --connect-timeout 15 --max-time 60 "${raw_url}" -o /tmp/rogclash_upd.tar.gz
+	fi
+	if [ "$?" != "0" -o ! -s /tmp/rogclash_upd.tar.gz ]; then
+		rm -f /tmp/rogclash_upd.tar.gz
+		echo_date "错误：RogClash 更新包下载失败！"
+		return 1
+	fi
+
+	mkdir -p /tmp/rogclash_upd
+	if ! tar -zxf /tmp/rogclash_upd.tar.gz -C /tmp/rogclash_upd >/dev/null 2>&1; then
+		rm -rf /tmp/rogclash_upd /tmp/rogclash_upd.tar.gz
+		echo_date "错误：更新包解压失败！"
+		return 1
+	fi
+	if [ ! -f /tmp/rogclash_upd/rogclash/install.sh ] || [ ! -f /tmp/rogclash_upd/rogclash/webs/Module_rogclash.asp ]; then
+		rm -rf /tmp/rogclash_upd /tmp/rogclash_upd.tar.gz
+		echo_date "错误：更新包结构校验失败！"
+		return 1
+	fi
+
+	echo_date "校验通过，正在平滑升级插件到 v${remote_ver}..."
+	sh /tmp/rogclash_upd/rogclash/install.sh
+	local rc=$?
+	rm -rf /tmp/rogclash_upd /tmp/rogclash_upd.tar.gz
+	return ${rc}
+}
+
 case "$1" in
+	plugin) update_plugin ;;
 	core) update_core ;;
 	ui) update_ui ;;
 	geodata) update_geodata ;;
-	*) echo "Usage: $0 {core|ui|geodata}" ;;
+	*) echo "Usage: $0 {plugin|core|ui|geodata}" ;;
 esac

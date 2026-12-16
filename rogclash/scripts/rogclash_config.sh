@@ -207,6 +207,15 @@ case "$2" in
 			finish_log
 		} >>"${LOG_FILE}" 2>&1
 		;;
+	15)
+		# Update RogClash plugin itself
+		true > "${LOG_FILE}"
+		{
+			log_header
+			sh /koolshare/scripts/rogclash_update.sh plugin
+			finish_log
+		} >>"${LOG_FILE}" 2>&1
+		;;
 	*)
 		true > "${LOG_FILE}"
 		echo_date "未知操作指令: $2" > "${LOG_FILE}"
