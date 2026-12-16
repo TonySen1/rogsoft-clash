@@ -25,7 +25,7 @@ get_latest_tag() {
 		tag="${eff##*/}"
 	fi
 	if [ -z "${tag}" -o "${tag}" = "latest" ]; then
-		tag=$(curl -fsSL --connect-timeout 10 --max-time 20 "https://api.github.com/repos/${repo}/releases/latest" 2>/dev/null | grep -o '"tag_name":[[:space:]]*"[^"]*"' | head -n 1 | cut -d'"' -f4)
+		tag=$(curl -fsSL --connect-timeout 10 --max-time 20 "https://api.github.com/repos/${repo}/releases/latest" 2>/dev/null | grep -o '"tag_name":[ \t]*"[^"]*"' | head -n 1 | cut -d'"' -f4)
 	fi
 	[ "${tag}" = "latest" ] && tag=""
 	echo "${tag}"
