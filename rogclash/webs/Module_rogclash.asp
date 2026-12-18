@@ -47,6 +47,22 @@
 		border-color: #91071f; /* W3C rogcss */
 		background: #91071f; /* W3C rogcss */
 	}
+	.rc-update-banner {
+		display: none;
+		background: linear-gradient(90deg, rgba(22, 163, 74, 0.22), rgba(37, 99, 235, 0.22));
+		border: 1px solid #22c55e;
+		border-radius: 4px;
+		padding: 8px 12px;
+		margin: 8px 0;
+		font-size: 12px;
+		color: #f8fafc;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+	}
+	.rc-update-banner.show {
+		display: flex;
+	}
 	.rc-card {
 		background: rgba(0, 0, 0, 0.25);
 		border: 1px solid #4d595f; /* W3C asuscss */
@@ -213,6 +229,7 @@ function init() {
 	init_tabs();
 	get_dbus_data();
 	get_run_status();
+	check_plugin_update(false);
 }
 
 function init_tabs() {
@@ -441,6 +458,57 @@ function open_dashboard() {
 	window.open(url, "_blank");
 }
 
+var pendingReloadAfterUpdate = false;
+
+function check_plugin_update(force) {
+	if (E("upd_plugin_latest")) {
+		E("upd_plugin_latest").innerHTML = "检测中...";
+	}
+	var id = parseInt(Math.random() * 100000000);
+	var postData = {"id": id, "method": "rogclash_check_update.sh", "params": [force ? "1" : "0"]};
+	$.ajax({
+		type: "POST",
+		url: "/_api/",
+		data: JSON.stringify(postData),
+		dataType: "json",
+		cache: false,
+		success: function(resp) {
+			if (!resp || !resp.result) return;
+			var info = null;
+			try {
+				info = (typeof resp.result === "object") ? resp.result : JSON.parse(b64DecodeUnicode(resp.result));
+			} catch (e) {
+				if (E("upd_plugin_latest")) E("upd_plugin_latest").innerHTML = "检测失败";
+				return;
+			}
+			var banner = E("rc_update_banner");
+			if (info.has_update == 1 && info.remote) {
+				E("rc_upd_text").innerHTML = "发现 RogClash 新版本 <strong>v" + escapeHtml(info.remote) + "</strong>（当前 v" + escapeHtml(info.local) + "）";
+				E("rc_upd_link").href = info.url || "https://github.com/TonySen1/rogsoft-clash/releases";
+				banner.classList.add("show");
+				if (E("upd_plugin_latest")) {
+					E("upd_plugin_latest").innerHTML = '<span style="color:#4ade80;font-weight:bold;">发现新版 v' + escapeHtml(info.remote) + '</span>';
+				}
+			} else if (info.remote) {
+				banner.classList.remove("show");
+				if (E("upd_plugin_latest")) {
+					E("upd_plugin_latest").innerHTML = "已是最新 (v" + escapeHtml(info.remote) + ")";
+				}
+			} else {
+				if (E("upd_plugin_latest")) E("upd_plugin_latest").innerHTML = "无法连接 GitHub";
+			}
+		},
+		error: function() {
+			if (E("upd_plugin_latest")) E("upd_plugin_latest").innerHTML = "检测失败";
+		}
+	});
+}
+
+function do_plugin_update() {
+	pendingReloadAfterUpdate = true;
+	post_action(15, null, true);
+}
+
 function get_log() {
 	$.ajax({
 		url: "/_temp/rogclash_log.txt",
@@ -453,6 +521,14 @@ function get_log() {
 			retArea.scrollTop = retArea.scrollHeight;
 			if (response.indexOf("XU6J03M6") !== -1) {
 				get_run_status();
+				if (pendingReloadAfterUpdate) {
+					pendingReloadAfterUpdate = false;
+					if (response.indexOf("安装完成") !== -1) {
+						setTimeout(function() { location.reload(); }, 1500);
+					} else {
+						check_plugin_update(true);
+					}
+				}
 				return;
 			}
 			if (_responseLen === response.length) {
@@ -512,6 +588,17 @@ function get_log() {
 									<div style="margin:10px 0 10px 5px;" class="splitLine"></div>
 									<div class="SimpleNote">
 										<span>专为华硕 RT-AX86U (386 Koolshare) 打造的稳定、全能、开箱即用 Clash (Mihomo) 透明代理插件。</span>
+									</div>
+
+									<!-- Update Banner (auto-shown when new release detected) -->
+									<div id="rc_update_banner" class="rc-update-banner">
+										<div>
+											<span id="rc_upd_text">发现新版本</span>
+											&nbsp;<a id="rc_upd_link" href="#" target="_blank" style="color:#93c5fd;text-decoration:underline;">查看更新说明</a>
+										</div>
+										<div>
+											<input type="button" class="rc-btn" value="立即自动安装" onclick="do_plugin_update();">
+										</div>
 									</div>
 
 									<!-- Status Card -->
@@ -721,9 +808,12 @@ function get_log() {
 											<tr>
 												<th width="30%">RogClash 插件本体</th>
 												<td>
-													当前：<strong id="upd_plugin_st">-</strong>
-													&nbsp;<input type="button" class="rc-btn" value="检查并在线更新插件" onclick="post_action(15,null,true);">
-													<div class="rc-hint">仅下载约 23KB 轻量更新包，自动保留订阅、自定义规则和全部设置</div>
+													当前：<strong id="upd_plugin_st">-</strong> &nbsp;|&nbsp; 最新：<span id="upd_plugin_latest">检测中...</span>
+													<div style="margin-top:6px;">
+														<input type="button" class="rc-btn" value="检测更新" onclick="check_plugin_update(true);">
+														<input type="button" class="rc-btn" value="立即自动更新" onclick="do_plugin_update();">
+													</div>
+													<div class="rc-hint">自动检测 GitHub 最新版本，点击即可下载 ~23KB 轻量包平滑安装，保留全部订阅与规则</div>
 												</td>
 											</tr>
 											<tr>

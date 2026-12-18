@@ -50,6 +50,7 @@ def verify_tarball(tar_path: Path, is_full: bool) -> None:
             "rogclash/scripts/rogclash_sub.sh",
             "rogclash/scripts/rogclash_update.sh",
             "rogclash/scripts/rogclash_status.sh",
+            "rogclash/scripts/rogclash_check_update.sh",
         ]
         for req in required:
             assert_true(req in members, f"Missing required entry: {req}")
