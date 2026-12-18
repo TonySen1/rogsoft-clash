@@ -78,9 +78,9 @@ def fetch_full_assets() -> tuple[Path, Path, Path]:
         mcxd_tgz,
     )
 
-    mmdb = CACHE_DIR / "country-lite.mmdb"
+    mmdb = CACHE_DIR / "Country-only-cn-private.mmdb"
     download_file(
-        "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/country-lite.mmdb",
+        "https://github.com/Loyalsoldier/geoip/releases/latest/download/Country-only-cn-private.mmdb",
         mmdb,
     )
 

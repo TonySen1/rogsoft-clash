@@ -111,16 +111,22 @@ update_ui() {
 }
 
 update_geodata() {
-	echo_date "正在更新 GeoIP 数据库 (country-lite.mmdb)..."
-	local dl_url="${GH_PROXY}https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/country-lite.mmdb"
-	curl -fSL --connect-timeout 15 --max-time 120 "${dl_url}" -o /tmp/rogclash/country.mmdb.new
+	echo_date "正在更新 GeoIP 数据库 (Loyalsoldier Country-only-cn-private.mmdb)..."
+	local raw_url="https://github.com/Loyalsoldier/geoip/releases/latest/download/Country-only-cn-private.mmdb"
+	curl -fSL --connect-timeout 15 --max-time 120 "${GH_PROXY}${raw_url}" -o /tmp/rogclash/country.mmdb.new 2>/dev/null
+	if [ "$?" != "0" -o ! -s /tmp/rogclash/country.mmdb.new ] && [ -n "${GH_PROXY}" ]; then
+		echo_date "加速镜像下载失败，尝试直连 GitHub..."
+		curl -fSL --connect-timeout 15 --max-time 120 "${raw_url}" -o /tmp/rogclash/country.mmdb.new
+	fi
 	if [ "$?" != "0" -o ! -s /tmp/rogclash/country.mmdb.new ]; then
 		rm -f /tmp/rogclash/country.mmdb.new
-		echo_date "错误：country-lite.mmdb 下载失败！"
+		echo_date "错误：country.mmdb 下载失败！"
 		return 1
 	fi
 	mv -f /tmp/rogclash/country.mmdb.new "${DATA_DIR}/data/country.mmdb"
-	echo_date "GeoIP 数据库更新完成！"
+	mkdir -p /tmp/rc_data
+	ln -sf "${DATA_DIR}/data/country.mmdb" /tmp/rc_data/country.mmdb
+	echo_date "GeoIP 数据库更新完成！若服务正在运行，请重启生效。"
 }
 
 update_plugin() {
