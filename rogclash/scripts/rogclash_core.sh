@@ -270,12 +270,29 @@ prepare_runtime_data() {
 	if [ -s "${d}/data/country.mmdb" ] && [ ! -e /tmp/rc_data/country.mmdb ]; then
 		ln -sf "${d}/data/country.mmdb" /tmp/rc_data/country.mmdb
 	fi
-	# Keep JFFS flash clean of large runtime-downloaded GeoData and cache.db
+	# Preserve persistent GeoSite.dat so boot/redial before NTP sync never fails mihomo -t
+	if [ -s "${d}/data/GeoSite.dat" ] && [ ! -e /tmp/rc_data/GeoSite.dat ]; then
+		ln -sf "${d}/data/GeoSite.dat" /tmp/rc_data/GeoSite.dat
+	fi
+	# Keep JFFS flash clean of large runtime-downloaded GeoIP.dat and cache.db
 	case "${d}" in
 		/koolshare*|/jffs*)
-			rm -f "${d}/data/GeoSite.dat" "${d}/data/GeoIP.dat" "${d}/data/cache.db" >/dev/null 2>&1
+			rm -f "${d}/data/GeoIP.dat" "${d}/data/cache.db" >/dev/null 2>&1
 			;;
 	esac
+}
+
+persist_geosite() {
+	local d=$(get_data_dir)
+	if [ -s /tmp/rc_data/GeoSite.dat ] && [ ! -L /tmp/rc_data/GeoSite.dat ]; then
+		local free_kb=$(df -k "${d}" 2>/dev/null | awk 'NR==2{print $4}')
+		if [ -n "${free_kb}" ] && [ "${free_kb}" -gt 8192 ]; then
+			mkdir -p "${d}/data"
+			if cp -f /tmp/rc_data/GeoSite.dat "${d}/data/GeoSite.dat" 2>/dev/null; then
+				ln -sf "${d}/data/GeoSite.dat" /tmp/rc_data/GeoSite.dat
+			fi
+		fi
+	fi
 }
 
 validate_config() {
@@ -290,6 +307,7 @@ validate_config() {
 		return 1
 	fi
 	echo_date "配置校验通过！"
+	persist_geosite
 	return 0
 }
 
@@ -357,6 +375,7 @@ start_core() {
 		echo_date "警告：控制端口 ${ctrl_port} 等待超时，但进程仍在运行，继续配置网络..."
 	else
 		echo_date "Mihomo 内核已就绪 (PID: ${pid})！"
+		sh /koolshare/scripts/rogclash_selected.sh restore >/dev/null 2>&1
 	fi
 
 	cp -f /tmp/rogclash/config.yaml /tmp/rogclash/config.last.yaml
@@ -371,6 +390,7 @@ start_core() {
 
 stop_core() {
 	remove_crons
+	sh /koolshare/scripts/rogclash_selected.sh save >/dev/null 2>&1
 	sh /koolshare/scripts/rogclash_tproxy.sh stop
 	sh /koolshare/scripts/rogclash_dns.sh stop
 
@@ -400,11 +420,15 @@ watchdog() {
 		start_core >/tmp/upload/rogclash_log.txt 2>&1
 		return 0
 	fi
+	sh /koolshare/scripts/rogclash_selected.sh save >/dev/null 2>&1
 	# Verify iptables jump rule still exists (ASUS firewall reload protection)
 	if [ "${rogclash_proxy_mode}" != "tun" ]; then
 		if ! iptables -t nat -C PREROUTING -p tcp -j ROGCLASH >/dev/null 2>&1; then
 			logger "[RogClash Watchdog]: 检测到防火墙规则被重置，正在自动恢复..."
 			sh /koolshare/scripts/rogclash_tproxy.sh start >/dev/null 2>&1
+		fi
+		if ! iptables -t nat -C PREROUTING -i br0 -p udp --dport 53 -j ROGCLASH_DNS >/dev/null 2>&1; then
+			sh /koolshare/scripts/rogclash_dns.sh hijack >/dev/null 2>&1
 		fi
 	fi
 }

@@ -47,6 +47,7 @@ def verify_tarball(tar_path: Path, is_full: bool) -> None:
             "rogclash/scripts/rogclash_core.sh",
             "rogclash/scripts/rogclash_tproxy.sh",
             "rogclash/scripts/rogclash_dns.sh",
+            "rogclash/scripts/rogclash_selected.sh",
             "rogclash/scripts/rogclash_sub.sh",
             "rogclash/scripts/rogclash_update.sh",
             "rogclash/scripts/rogclash_status.sh",

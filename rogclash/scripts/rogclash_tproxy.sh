@@ -162,14 +162,15 @@ case "$1" in
 	stop)
 		flush_rules
 		;;
-	nat-start)
+	nat-start|start_nat)
 		if [ "${rogclash_enable}" = "1" ] && [ -n "$(pidof mihomo)" ]; then
-			logger "[RogClash]: NAT 重启，重新应用透明代理规则..."
+			logger "[RogClash]: NAT 重启，重新应用透明代理与 DNS 劫持规则..."
 			start_rules >/dev/null 2>&1
+			sh /koolshare/scripts/rogclash_dns.sh hijack >/dev/null 2>&1
 		fi
 		;;
 	*)
-		echo "Usage: $0 {start|stop|nat-start}"
+		echo "Usage: $0 {start|stop|nat-start|start_nat}"
 		exit 1
 		;;
 esac
