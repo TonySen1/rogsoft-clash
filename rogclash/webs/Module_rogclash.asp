@@ -192,6 +192,7 @@ var dbus = {};
 var _responseLen = 0;
 var noChange = 0;
 var logTimer = null;
+var actionSequence = 0;
 
 var params_inp = [
 	'rogclash_proxy_mode', 'rogclash_dns_mode', 'rogclash_rule_mode',
@@ -399,6 +400,15 @@ function post_action(flag, extraFields, showLogTab) {
 	_responseLen = 0;
 	noChange = 0;
 	if (logTimer) clearTimeout(logTimer);
+	var sequence = ++actionSequence;
+	var logArea = E("log_content_text");
+	logArea.value = "正在提交指令，请稍候...";
+	function submitFailed(reason) {
+		if (sequence !== actionSequence) return;
+		pendingReloadAfterUpdate = false;
+		logArea.value = reason + "登录会话可能已超时，请刷新页面重新登录后再试。";
+		if (showLogTab === false) switch_tab("tab_log");
+	}
 
 	var id = parseInt(Math.random() * 100000000);
 	var postData = {"id": id, "method": "rogclash_config.sh", "params": [flag], "fields": fields};
@@ -409,9 +419,15 @@ function post_action(flag, extraFields, showLogTab) {
 		dataType: "json",
 		data: JSON.stringify(postData),
 		success: function(response) {
-			if (response && response.result == id) {
+			if (sequence !== actionSequence) return;
+			if (response && (response.result === id || response.result === String(id))) {
 				get_log();
+			} else {
+				submitFailed("指令提交返回异常。");
 			}
+		},
+		error: function() {
+			submitFailed("指令提交失败。");
 		}
 	});
 }
@@ -510,12 +526,14 @@ function do_plugin_update() {
 }
 
 function get_log() {
+	var sequence = actionSequence;
 	$.ajax({
 		url: "/_temp/rogclash_log.txt",
 		type: "GET",
 		dataType: "html",
 		cache: false,
 		success: function(response) {
+			if (sequence !== actionSequence) return;
 			var retArea = E("log_content_text");
 			retArea.value = response;
 			retArea.scrollTop = retArea.scrollHeight;
@@ -542,6 +560,7 @@ function get_log() {
 			}
 		},
 		error: function() {
+			if (sequence !== actionSequence) return;
 			logTimer = setTimeout(get_log, 1500);
 		}
 	});

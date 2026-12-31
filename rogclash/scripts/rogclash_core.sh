@@ -67,6 +67,55 @@ remove_crons() {
 	sed -i '/rogclash_sub_cron/d' /var/spool/cron/crontabs/* >/dev/null 2>&1
 }
 
+# Keep only direct children of the subscription's top-level dns mapping.
+append_dns_policies() {
+	awk '
+	function empty_policy(s) {
+		return tolower(s) ~ /^(\{[ \t]*\}|\[[ \t]*\]|~|null)[ \t]*(#.*)?$/
+	}
+	{
+		sub(/\r$/, "")
+		if (/^[ \t]*(#|$)/) next
+		if (/^[^ \t]/) {
+			if (dns) exit
+			dns = /^dns:[ \t]*(#|$)/
+			next
+		}
+		if (!dns) next
+
+		match($0, /^ */)
+		indent = RLENGTH
+		if (!child) child = indent
+		if (indent <= child) {
+			key = ""
+			if (indent != child || !/^ +(proxy-server-)?nameserver-policy[ \t]*:/) next
+			key = $0
+			sub(/^ +/, "", key)
+			sub(/[ \t]*:.*/, "", key)
+			value = $0
+			sub(/^[^:]*:[ \t]*/, "", value)
+			base = 0
+			if (value ~ /^(#|$)/) next
+			if (!empty_policy(value)) policy[key] = " " value
+		} else if (key != "") {
+			# Shift the mapping as a unit to preserve nested resolver lists.
+			if (!base) {
+				base = indent
+				if (empty_policy(substr($0, base + 1))) next
+			}
+			policy[key] = policy[key] "\n    " substr($0, base + 1)
+		}
+	}
+	END {
+		ns = policy["nameserver-policy"]
+		proxy = policy["proxy-server-nameserver-policy"]
+		if (ns != "") print "  nameserver-policy:" ns
+		if (proxy == "") proxy = ns
+		if (proxy != "") print "  proxy-server-nameserver-policy:" proxy
+	}
+	' "$1"
+}
+
 generate_config() {
 	local d=$(get_data_dir)
 	local src_yaml=$(get_active_yaml)
@@ -130,6 +179,7 @@ profile:
 
 dns:
   enable: true
+  use-hosts: true
   listen: 0.0.0.0:${dns_port}
   ipv6: ${ipv6_val}
   cache-algorithm: arc
@@ -166,6 +216,9 @@ dns:
     - 223.5.5.5
     - 119.29.29.29
     - https://dns.alidns.com/dns-query
+EOF
+	append_dns_policies "${src_yaml}" >> "${out_yaml}" || return 1
+	cat >> "${out_yaml}" <<EOF
 
 sniffer:
   enable: true
@@ -295,12 +348,17 @@ persist_geosite() {
 	fi
 }
 
+# AX86U 无 swap 且严格限制内存提交，校验和启动加载 GeoSite 时均需提前回收 Go 堆。
 validate_config() {
 	local bin=$(get_mihomo_bin)
 	prepare_runtime_data
 	echo_date "校验 Mihomo 配置文件语法..."
 	local test_out
-	test_out=$(SAFE_PATHS="/koolshare/res/rogclash_ui:/tmp/rc_ui:/tmp/rc_data" "${bin}" -t -d /tmp/rc_data -f /tmp/rogclash/config.yaml 2>&1)
+	test_out=$(
+		GOGC="${GOGC:-20}" GOMEMLIMIT="${GOMEMLIMIT:-128MiB}" \
+			SAFE_PATHS="/koolshare/res/rogclash_ui:/tmp/rc_ui:/tmp/rc_data" \
+			"${bin}" -t -d /tmp/rc_data -f /tmp/rogclash/config.yaml 2>&1
+	)
 	if [ "$?" != "0" ]; then
 		echo_date "配置校验失败！错误详情："
 		echo "${test_out}" | tail -n 15
@@ -350,7 +408,9 @@ start_core() {
 
 	echo_date "启动 Mihomo 内核 (${bin})..."
 	true > /tmp/rogclash/mihomo.log
-	SAFE_PATHS="/koolshare/res/rogclash_ui:/tmp/rc_ui:/tmp/rc_data" nohup "${bin}" -d /tmp/rc_data -f /tmp/rogclash/config.yaml >/tmp/rogclash/mihomo.log 2>&1 &
+	GOGC="${GOGC:-20}" GOMEMLIMIT="${GOMEMLIMIT:-128MiB}" \
+		SAFE_PATHS="/koolshare/res/rogclash_ui:/tmp/rc_ui:/tmp/rc_data" \
+		nohup "${bin}" -d /tmp/rc_data -f /tmp/rogclash/config.yaml >/tmp/rogclash/mihomo.log 2>&1 &
 	local pid=$!
 	echo "${pid}" > /tmp/rogclash/mihomo.pid
 
@@ -435,14 +495,27 @@ watchdog() {
 
 diag() {
 	local d=$(get_data_dir)
-	local bin=$(get_mihomo_bin)
+	local pid=$(pidof mihomo)
+	local cp="${rogclash_ctrl_port:-9090}"
+	local cs="${rogclash_ctrl_secret:-rogclash}"
+	local response version="" api_status="失败" bin
+	# Reuse the diagnostic probe to avoid launching a second core on low-memory routers.
+	if [ -n "${pid}" ] && response=$(curl -s --max-time 3 -w '\n%{http_code}' \
+		-H "Authorization: Bearer ${cs}" "http://127.0.0.1:${cp}/version" 2>/dev/null); then
+		api_status="HTTP $(echo "${response}" | tail -n 1)"
+		if [ "${api_status}" = "HTTP 200" ]; then
+			version=$(printf '%s\n' "${response}" | sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+		fi
+	fi
 	echo_date "========== RogClash 环境与连通性诊断 =========="
 	echo "固件型号: $(nvram get productid) ($(nvram get buildno)_$(nvram get extendno))"
 	echo "内核版本: $(uname -r) | 架构: $(uname -m)"
 	echo "JFFS 空间: $(df -h /jffs | tail -n 1)"
 	echo "内存状态: $(free | awk 'NR==2{printf "总计 %dMB / 已用 %dMB / 可用 %dMB", $2/1024,$3/1024,$4/1024}')"
 	echo "数据目录: ${d}"
-	if [ -n "${bin}" ]; then
+	if [ -n "${version}" ]; then
+		echo "Mihomo 内核: ${version}"
+	elif bin=$(get_mihomo_bin) && [ -n "${bin}" ]; then
 		echo "Mihomo 内核: $("${bin}" -v 2>/dev/null | head -n 1)"
 	else
 		echo "Mihomo 内核: 未安装"
@@ -457,7 +530,6 @@ diag() {
 	else
 		echo "TUN 设备: 不可用"
 	fi
-	local pid=$(pidof mihomo)
 	if [ -n "${pid}" ]; then
 		echo "运行状态: 运行中 (PID: ${pid})"
 		echo "--- NAT PREROUTING (ROGCLASH) ---"
@@ -467,10 +539,7 @@ diag() {
 		nslookup www.baidu.com 127.0.0.1 >/dev/null 2>&1 && echo "正常" || echo "失败"
 		echo -n "直连 HTTP 测试 (百度): "
 		curl -s -o /dev/null -w "HTTP %{http_code}\n" --connect-timeout 5 http://www.baidu.com 2>/dev/null || echo "失败"
-		local cp="${rogclash_ctrl_port:-9090}"
-		local cs="${rogclash_ctrl_secret:-rogclash}"
-		echo -n "Mihomo 控制面板 API: "
-		curl -s -o /dev/null -w "HTTP %{http_code}\n" --connect-timeout 3 -H "Authorization: Bearer ${cs}" "http://127.0.0.1:${cp}/version" 2>/dev/null || echo "失败"
+		echo "Mihomo 控制面板 API: ${api_status}"
 	else
 		echo "运行状态: 未运行"
 	fi

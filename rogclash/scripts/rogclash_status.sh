@@ -25,12 +25,24 @@ if [ -n "${PID}" ]; then
 	[ -z "${MEM_KB}" ] && MEM_KB=0
 fi
 
-MIHOMO_VER="未安装"
-if [ -n "${MIHOMO_BIN}" ]; then
-	MIHOMO_VER=$("${MIHOMO_BIN}" -v 2>/dev/null | head -n 1 | awk '{print $3}')
-	[ -z "${MIHOMO_VER}" ] && MIHOMO_VER="已安装"
-elif [ -s "${DATA_DIR}/bin/mihomo.gz" ]; then
-	MIHOMO_VER="已内置 (待启动解压)"
+# 运行中优先查询控制端口，避免低内存设备同时启动第二个内核。
+MIHOMO_VER=""
+if [ -n "${PID}" ] && response=$(curl -q -s --max-time 3 -w '\n%{http_code}' \
+	-H "Authorization: Bearer ${rogclash_ctrl_secret:-rogclash}" \
+	"http://127.0.0.1:${rogclash_ctrl_port:-9090}/version" 2>/dev/null); then
+	if [ "$(printf '%s\n' "$response" | tail -n 1)" = 200 ]; then
+		MIHOMO_VER=$(printf '%s\n' "$response" | sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([a-zA-Z0-9._+-]*\)".*/\1/p' | head -n 1)
+	fi
+fi
+if [ -z "${MIHOMO_VER}" ]; then
+	if [ -n "${MIHOMO_BIN}" ]; then
+		MIHOMO_VER=$("${MIHOMO_BIN}" -v 2>/dev/null | head -n 1 | awk '{print $3}')
+		[ -z "${MIHOMO_VER}" ] && MIHOMO_VER="已安装"
+	elif [ -s "${DATA_DIR}/bin/mihomo.gz" ]; then
+		MIHOMO_VER="已内置 (待启动解压)"
+	else
+		MIHOMO_VER="未安装"
+	fi
 fi
 
 UI_OK=0

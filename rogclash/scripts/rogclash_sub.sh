@@ -15,7 +15,7 @@ SUBS_DIR="${DATA_DIR}/subs"
 SUBS_LIST="${DATA_DIR}/subs.list"
 mkdir -p "${SUBS_DIR}" "${DATA_DIR}/config"
 
-download_yaml() {
+download_yaml() (
 	local url="$1"
 	local out="$2"
 	local tmp="${out}.tmp"
@@ -28,7 +28,22 @@ download_yaml() {
 	fi
 
 	echo_date "正在下载订阅..."
-	if command -v curl >/dev/null 2>&1; then
+	if printf '%s\n' "${url%%#*}" | grep -Eq '[?&]neo=[01](&|$)'; then
+		umask 077
+		. /koolshare/scripts/rogclash_neo.sh
+		# ash 在 EXIT trap 前释放 local 变量，stage 由 download_yaml 子壳隔离。
+		stage=$(neo_temp_dir "$out" 2>/dev/null) || return 1
+		trap 'rm -rf "$stage"' EXIT
+		trap 'exit 1' HUP INT TERM
+		tmp="$stage/sub.yaml"
+		{
+			if [ -n "${proxy_arg}" ]; then
+				neo_download "$url" "$tmp" -x "http://127.0.0.1:${mp}"
+			else
+				neo_download "$url" "$tmp"
+			fi
+		} 2>/dev/null
+	elif command -v curl >/dev/null 2>&1; then
 		curl -fsSL ${proxy_arg} --connect-timeout 15 --max-time 60 -A "clash-verge/v1.7.7" "${url}" -o "${tmp}"
 	else
 		wget -q --timeout=30 -O "${tmp}" "${url}"
@@ -48,8 +63,7 @@ download_yaml() {
 	fi
 
 	mv -f "${tmp}" "${out}"
-	return 0
-}
+)
 
 add_sub() {
 	local name=$(echo "${rogclash_sub_new_name}" | tr -d '|\r\n')
